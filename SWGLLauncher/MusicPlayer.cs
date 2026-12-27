@@ -24,7 +24,8 @@ namespace SWGLLauncher
         /// <param name="extension">Extension d'origine, qui decide du decodeur.</param>
         /// <param name="loop">Rejouer en boucle a la fin du morceau.</param>
         /// <param name="volumePercent">Volume de 0 a 100.</param>
-        public void Play(Stream source, string extension, bool loop, int volumePercent)
+        /// <returns>Faux si le morceau n'a pas pu etre lu.</returns>
+        public bool Play(Stream source, string extension, bool loop, int volumePercent)
         {
             Stop();
             _source = source;
@@ -46,11 +47,13 @@ namespace SWGLLauncher
 
                 _output.Volume = Math.Clamp(volumePercent, 0, 100) / 100f;
                 _output.Play();
+                return true;
             }
             catch
             {
                 // Peripherique audio absent, fichier corrompu, format non supporte...
                 Stop();
+                return false;
             }
         }
 
@@ -80,10 +83,24 @@ namespace SWGLLauncher
         {
             return extension.ToLowerInvariant() switch
             {
-                ".mp3" => new Mp3FileReader(source),
+                ".mp3" => CreateMp3Reader(source),
                 ".wav" => new WaveFileReader(source),
                 _ => new StreamMediaFoundationReader(source),
             };
+        }
+
+        private static WaveStream CreateMp3Reader(Stream source)
+        {
+            try
+            {
+                return new Mp3FileReader(source);
+            }
+            catch (InvalidOperationException)
+            {
+                // Frequence qui change en cours de morceau : le decodeur de Windows l'accepte.
+                source.Position = 0;
+                return new StreamMediaFoundationReader(source);
+            }
         }
 
         public void Dispose() => Stop();

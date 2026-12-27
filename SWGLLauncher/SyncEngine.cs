@@ -145,6 +145,35 @@ namespace SWGLLauncher
             return plan;
         }
 
+        /// <summary>
+        /// Detaille le plan, une ligne par fichier : "* chemin 1.2 MB [Added]". Un fichier a
+        /// telecharger deja present sur le disque est "[Edited]", avec sa nouvelle taille.
+        /// </summary>
+        public string DescribeChanges(SyncPlan plan)
+        {
+            var added = new List<string>();
+            var edited = new List<string>();
+            var removed = new List<string>();
+
+            foreach (ManifestEntry entry in plan.Download)
+            {
+                bool exists = File.Exists(ManifestService.ResolveLocalPath(_installRoot, entry.Path));
+
+                (exists ? edited : added).Add(
+                    $"* {entry.Path} {FormatSize(entry.Size)} [{(exists ? "Edited" : "Added")}]");
+            }
+
+            foreach (string path in plan.Delete)
+            {
+                var file = new FileInfo(ManifestService.ResolveLocalPath(_installRoot, path));
+                string size = file.Exists ? $" {FormatSize(file.Length)}" : string.Empty;
+
+                removed.Add($"* {path}{size} [Removed]");
+            }
+
+            return string.Join(Environment.NewLine, added.Concat(edited).Concat(removed));
+        }
+
         /// <summary>Fichiers installes par le launcher lors des mises a jour precedentes.</summary>
         private static HashSet<string> TrackedPaths(InstalledState state) =>
             new(state.Files.Select(file => file.Path), StringComparer.OrdinalIgnoreCase);

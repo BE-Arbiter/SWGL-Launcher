@@ -35,6 +35,9 @@ Speaker button (title bar)
          Mutes or unmutes the music. The choice is remembered.
 >>       Opens the log: every step, download and error. It also opens by
          itself when something goes wrong.
+29 to download - 17 to remove
+         Link shown when an update is available. Click it to list in the
+         log every file to be added, edited or removed, with its size.
 Patch notes
          Link shown next to the version when release notes are available.
 
@@ -47,6 +50,9 @@ Configure Jedi Outcast...
 Configure Steam launcher...
          Adds the launcher to your Steam library, with its artwork. The
          launcher offers to restart Steam so it shows up.
+Music...
+         Chooses the launcher music among those of the mod. Select a track
+         to listen to it. The default music plays if it is unavailable.
 Check integrity
          Checks every file of the mod and reports damaged ones, without
          downloading anything. Click "Update" afterwards to fix them.

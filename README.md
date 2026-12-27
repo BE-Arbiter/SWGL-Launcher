@@ -64,7 +64,12 @@ At the bottom left, **Options** opens upward:
 | **Beta channel** | Pick *Public*, a saved beta, add a beta code, or forget one. |
 | **Configure Jedi Outcast...** | Import `Assets0/1/2.pk3` from a Jedi Outcast install. |
 | **Configure Steam launcher...** | Add the launcher to the Steam library, artwork included. |
+| **Music...** | Pick the launcher music among the tracks of the installed mod, or the default one. |
 | **Check integrity** | Re-check every checksum and report what differs, without downloading. |
+
+When an update is available, its summary on the status line (*29 to download — 17 to remove*)
+is a link: it opens the log panel and lists every file with its size, marked `[Added]`,
+`[Edited]` or `[Removed]`, before anything is changed.
 
 When the channel has patch notes, a *Patch notes* link sits at the right end of the status
 line; it opens a single window, brought back to the front if clicked again.
@@ -83,6 +88,7 @@ Paths are relative to the executable or absolute; colours are `#RRGGBB` or `#AAR
 | --- | --- |
 | `window.title`, `window.width`, `window.height`, `window.corner.radius` | Window. |
 | `music.enabled`, `music.loop`, `music.volume` | Music. `music.enabled` is rewritten by the speaker button. |
+| `music.track` | Mod track chosen in the options (`archive.pk3\|music/file.mp3`); empty for the default music. |
 | `titlebar.*`, `ui.accent.color` | Colours. |
 | `sync.enabled`, `sync.check.on.start` | Updates; the check on start downloads nothing. |
 | `install.path` | Folder to synchronise. `.` means the launcher's own folder. |

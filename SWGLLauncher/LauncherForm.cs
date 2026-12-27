@@ -79,6 +79,10 @@ namespace SWGLLauncher
         private string _detailText = string.Empty;
         private double _progressFraction = -1;
 
+        // Fichiers que la prochaine mise a jour ajoutera, modifiera ou supprimera ; null si la
+        // ligne d'etat n'annonce pas de changements.
+        private string? _changes;
+
         private CancellationTokenSource? _syncCancellation;
         private bool _isSyncing;
 
@@ -155,6 +159,9 @@ namespace SWGLLauncher
             lnkPatchNotes.LinkColor = _accentColor;
             lnkPatchNotes.VisitedLinkColor = _accentColor;
             lnkPatchNotes.ActiveLinkColor = Color.White;
+            lnkChanges.LinkColor = _accentColor;
+            lnkChanges.VisitedLinkColor = _accentColor;
+            lnkChanges.ActiveLinkColor = Color.White;
 
             _musicEnabled = _config.GetBool("music.enabled", true);
             btnMusic.Glyph = _musicEnabled ? TitleBarGlyph.SoundOn : TitleBarGlyph.SoundOff;
@@ -328,18 +335,69 @@ namespace SWGLLauncher
             base.OnFormClosed(e);
         }
 
-        private void StartMusic()
+        /// <summary>Joue la musique choisie dans les options.</summary>
+        private void StartMusic() => PlayTrack(_config.GetString("music.track", string.Empty));
+
+        /// <summary>
+        /// Joue un morceau du mod, ou la musique par defaut si aucun n'est indique, s'il n'est
+        /// plus dans le mod ou s'il est illisible.
+        /// </summary>
+        private void PlayTrack(string key)
         {
+            bool loop = _config.GetBool("music.loop", true);
+            int volume = _config.GetInt("music.volume", 60);
+
+            if (key.Length > 0)
+            {
+                if (ModMusic.Open(InstallRoot, key) is (Stream track, string trackExtension)
+                    && _music.Play(track, trackExtension, loop, volume))
+                {
+                    return;
+                }
+
+                Log($"Music unavailable, playing the default one: {key}");
+            }
+
             if (Assets.Open(_config, "music.file", "SWGL/launcher_music.mp3") is not (Stream content, string extension))
             {
                 return;
             }
 
-            _music.Play(
-                content,
-                extension,
-                _config.GetBool("music.loop", true),
-                _config.GetInt("music.volume", 60));
+            _music.Play(content, extension, loop, volume);
+        }
+
+        /// <summary>
+        /// Choix de la musique parmi celles du mod. L'ecoute fonctionne meme son coupe ; en
+        /// sortant, le bouton du son reprend ses droits.
+        /// </summary>
+        private void ChooseMusic()
+        {
+            string current = _config.GetString("music.track", string.Empty);
+            string playing = current;
+
+            using var form = new MusicForm(
+                _accentColor, DpiScale, ModMusic.List(InstallRoot), current,
+                key =>
+                {
+                    playing = key;
+                    PlayTrack(key);
+                });
+
+            if (form.ShowDialog(this) == DialogResult.OK && form.SelectedKey != current)
+            {
+                current = form.SelectedKey;
+                _config.Set("music.track", current);
+            }
+
+            if (!_musicEnabled)
+            {
+                _music.Stop();
+            }
+            else if (playing != current)
+            {
+                // Annulation, ou validation avant l'ecoute ; sinon le bon morceau joue deja.
+                StartMusic();
+            }
         }
 
         private void BtnMusic_Click(object? sender, EventArgs e)
@@ -444,6 +502,14 @@ namespace SWGLLauncher
             var steamItem = new ToolStripMenuItem("Configure Steam launcher...");
             steamItem.Click += (_, _) => ConfigureSteamLauncher();
             menu.Items.Add(steamItem);
+
+            var musicItem = new ToolStripMenuItem("Music...")
+            {
+                Enabled = !_isSyncing,
+                ToolTipText = "Choose the launcher music among the ones of the mod.",
+            };
+            musicItem.Click += (_, _) => ChooseMusic();
+            menu.Items.Add(musicItem);
             menu.Items.Add(new ToolStripSeparator());
 
             var integrityItem = new ToolStripMenuItem("Check integrity")
@@ -942,7 +1008,8 @@ namespace SWGLLauncher
 
                     string summary = string.Join("  —  ", parts);
 
-                    progress.Report(new SyncProgress("Update available", summary, 0));
+                    progress.Report(new SyncProgress(
+                        "Update available", summary, 0, engine.DescribeChanges(plan)));
                     return;
                 }
 
@@ -1133,6 +1200,7 @@ namespace SWGLLauncher
                 _statusText = report.Status;
                 _detailText = report.Detail;
                 _progressFraction = report.Fraction;
+                SetChanges(report.Changes);
                 InvalidateStatusArea();
             });
         }
@@ -1143,9 +1211,49 @@ namespace SWGLLauncher
             _statusText = status;
             _detailText = detail;
             _progressFraction = -1;
+            SetChanges(null);
             InvalidateStatusArea();
 
             Log(detail.Length > 0 ? $"{status} — {detail}" : status);
+        }
+
+        /// <summary>
+        /// Remplace le detail de la ligne d'etat par un lien vers la liste des fichiers
+        /// concernes, ou le retire si <paramref name="changes"/> est nul.
+        /// </summary>
+        private void SetChanges(string? changes)
+        {
+            _changes = changes;
+
+            if (changes is not null)
+            {
+                lnkChanges.Text = _detailText;
+                LayoutChangesLink();
+            }
+
+            lnkChanges.Visible = changes is not null;
+        }
+
+        /// <summary>Affiche la liste des changements dans le journal, sans la repeter a chaque clic.</summary>
+        private void LnkChanges_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)
+        {
+            if (_changes is null)
+            {
+                return;
+            }
+
+            string block = $"Changes to apply:{Environment.NewLine}{_changes}";
+
+            if (!txtLog.Text.Contains(block, StringComparison.Ordinal))
+            {
+                Log(block);
+            }
+
+            SetLogVisible(true);
+
+            // Debut de la liste en haut du journal : elle peut depasser sa hauteur.
+            txtLog.SelectionStart = Math.Max(0, txtLog.Text.LastIndexOf(block, StringComparison.Ordinal));
+            txtLog.ScrollToCaret();
         }
 
         // ------------------------------------------------------------------
@@ -1515,6 +1623,7 @@ namespace SWGLLauncher
             lnkPatchNotes.Size = new Size(lnkPatchNotes.PreferredWidth, Scaled(18));
             lnkPatchNotes.Location = new Point(
                 ClientSize.Width - padding - lnkPatchNotes.Width, statusY);
+            LayoutChangesLink();
 
             ApplyRoundedCorners(Scaled(_cornerRadius));
             Invalidate(true);
@@ -1536,6 +1645,31 @@ namespace SWGLLauncher
             // Region.FromHrgn copie la region : le handle GDI d'origine doit etre libere.
             Region = Region.FromHrgn(handle);
             _ = DeleteObject(handle);
+        }
+
+        /// <summary>Zone du detail, moitie droite de la ligne d'etat, avant le lien des notes.</summary>
+        private Rectangle DetailArea
+        {
+            get
+            {
+                int Scaled(int value) => (int)Math.Round(value * DpiScale);
+
+                int padding = Scaled(BarPadding);
+                int half = (int)((ClientSize.Width - (padding * 2)) * 0.5f);
+                int linkWidth = _patchNotes is not null ? lnkPatchNotes.Width + Scaled(10) : 0;
+
+                return new Rectangle(
+                    padding + half, StatusArea.Y + Scaled(StatusOffsetY), half - linkWidth, Scaled(18));
+            }
+        }
+
+        /// <summary>Cale le lien des changements a droite de la zone du detail, a la largeur du texte.</summary>
+        private void LayoutChangesLink()
+        {
+            Rectangle area = DetailArea;
+            int width = Math.Min(area.Width, lnkChanges.PreferredWidth);
+
+            lnkChanges.Bounds = new Rectangle(area.Right - width, area.Y, width, area.Height);
         }
 
         private Rectangle StatusArea
@@ -1622,15 +1756,13 @@ namespace SWGLLauncher
                 graphics, _statusText, font, statusRect, _accentColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-            // Le lien des notes de version prend la fin de la ligne : la version s'arrete avant.
-            int linkWidth = lnkPatchNotes.Visible ? lnkPatchNotes.Width + Scaled(10) : 0;
-
-            var detailRect = new Rectangle(
-                padding + (int)(width * 0.5f), statusRect.Y, (int)(width * 0.5f) - linkWidth, Scaled(18));
-
-            TextRenderer.DrawText(
-                graphics, _detailText, font, detailRect, Color.FromArgb(200, 210, 210, 215),
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            // Quand des changements sont annonces, le lien affiche deja le detail.
+            if (_changes is null)
+            {
+                TextRenderer.DrawText(
+                    graphics, _detailText, font, DetailArea, Color.FromArgb(200, 210, 210, 215),
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
 
             // Piste de la barre de progression.
             var track = new Rectangle(

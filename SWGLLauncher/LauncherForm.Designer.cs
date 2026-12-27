@@ -37,6 +37,7 @@ namespace SWGLLauncher
             pnlLog = new Panel();
             txtLog = new TextBox();
             lnkPatchNotes = new LinkLabel();
+            lnkChanges = new LinkLabel();
             btnModDb = new TitleBarButton();
             btnNexus = new TitleBarButton();
             btnDiscord = new TitleBarButton();
@@ -128,6 +129,22 @@ namespace SWGLLauncher
             lnkPatchNotes.Visible = false;
             lnkPatchNotes.LinkClicked += LnkPatchNotes_LinkClicked;
             //
+            // lnkChanges
+            //
+            lnkChanges.AutoEllipsis = true;
+            lnkChanges.AutoSize = false;
+            lnkChanges.BackColor = Color.Transparent;
+            lnkChanges.Font = new Font("Segoe UI", 9F);
+            lnkChanges.LinkBehavior = LinkBehavior.HoverUnderline;
+            lnkChanges.Name = "lnkChanges";
+            lnkChanges.Size = new Size(200, 18);
+            lnkChanges.TabIndex = 13;
+            lnkChanges.TabStop = true;
+            lnkChanges.TextAlign = ContentAlignment.MiddleRight;
+            lnkChanges.Visible = false;
+            lnkChanges.LinkClicked += LnkChanges_LinkClicked;
+            toolTip.SetToolTip(lnkChanges, "Show the list of files");
+            //
             // btnMusic
             //
             btnMusic.Glyph = TitleBarGlyph.SoundOn;
@@ -187,6 +204,7 @@ namespace SWGLLauncher
             ClientSize = new Size(960, 540);
             Controls.Add(pnlLog);
             Controls.Add(lnkPatchNotes);
+            Controls.Add(lnkChanges);
             Controls.Add(btnLog);
             Controls.Add(btnModDb);
             Controls.Add(btnNexus);
@@ -223,6 +241,7 @@ namespace SWGLLauncher
         private Panel pnlLog;
         private TextBox txtLog;
         private LinkLabel lnkPatchNotes;
+        private LinkLabel lnkChanges;
         private TitleBarButton btnModDb;
         private TitleBarButton btnNexus;
         private TitleBarButton btnDiscord;
