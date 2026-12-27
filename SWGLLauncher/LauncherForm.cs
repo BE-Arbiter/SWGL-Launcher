@@ -84,6 +84,10 @@ namespace SWGLLauncher
 
         private int _logLineCount;
 
+        // Plan affiche par le lien "View changes" avant l'application d'une mise a jour.
+        private SyncPlan? _pendingPlan;
+        private string _pendingPlanTitle = string.Empty;
+
         // Notes de version du canal, lues avec son manifeste ; null si le canal n'en a pas.
         private string? _patchNotes;
         private string _patchNotesTitle = string.Empty;
@@ -155,6 +159,10 @@ namespace SWGLLauncher
             lnkPatchNotes.LinkColor = _accentColor;
             lnkPatchNotes.VisitedLinkColor = _accentColor;
             lnkPatchNotes.ActiveLinkColor = Color.White;
+
+            lnkChanges.LinkColor = _accentColor;
+            lnkChanges.VisitedLinkColor = _accentColor;
+            lnkChanges.ActiveLinkColor = Color.White;
 
             _musicEnabled = _config.GetBool("music.enabled", true);
             btnMusic.Glyph = _musicEnabled ? TitleBarGlyph.SoundOn : TitleBarGlyph.SoundOff;
@@ -916,6 +924,7 @@ namespace SWGLLauncher
                 SyncPlan plan = await engine.BuildPlanAsync(manifest, fullVerify, progress, token);
                 Log($"Plan: {plan.Download.Count} to download ({SyncEngine.FormatSize(plan.TotalBytes)}), "
                     + $"{plan.Delete.Count} to remove, {plan.Keep.Count} up to date");
+                LogPlanDetails(plan);
 
                 if (plan.IsUpToDate)
                 {
@@ -928,6 +937,8 @@ namespace SWGLLauncher
 
                 if (!applyChanges)
                 {
+                    SetPendingPlan(plan, DescribeChannel(manifest.Channel, manifest.Version));
+
                     var parts = new List<string>();
 
                     if (plan.Download.Count > 0)
@@ -1052,8 +1063,13 @@ namespace SWGLLauncher
         private void SetSyncing(bool syncing)
         {
             _isSyncing = syncing;
-
             btnUpdate.Text = syncing ? "Cancel" : "Update";
+
+            // Le plan affiche avant l'operation devient caduc des que les fichiers bougent.
+            if (syncing)
+            {
+                ClearPendingPlan();
+            }
 
             // Pendant une mise a jour, les fichiers du jeu bougent : on ne lance pas.
             btnStart.Enabled = !syncing;
@@ -1146,6 +1162,72 @@ namespace SWGLLauncher
             InvalidateStatusArea();
 
             Log(detail.Length > 0 ? $"{status} — {detail}" : status);
+        }
+
+        /// <summary>Garde le plan pour le lien "View changes" et l'affiche dans la barre d'etat.</summary>
+        private void SetPendingPlan(SyncPlan plan, string channel)
+        {
+            _pendingPlan = plan;
+            _pendingPlanTitle = channel.Length > 0 ? $"Pending changes — {channel}" : "Pending changes";
+            lnkChanges.Visible = true;
+            LayoutStatusLinks();
+            InvalidateStatusArea();
+        }
+
+        private void ClearPendingPlan()
+        {
+            _pendingPlan = null;
+            _pendingPlanTitle = string.Empty;
+
+            if (lnkChanges.Visible)
+            {
+                lnkChanges.Visible = false;
+                LayoutStatusLinks();
+                InvalidateStatusArea();
+            }
+        }
+
+        /// <summary>Place les liens de la barre d'etat depuis le bord droit, notes puis changements.</summary>
+        private void LayoutStatusLinks()
+        {
+            int Scaled(int value) => (int)Math.Round(value * DpiScale);
+
+            int padding = Scaled(BarPadding);
+            int statusY = ClientSize.Height - Scaled(BarHeight) + Scaled(StatusOffsetY);
+            int right = ClientSize.Width - padding;
+
+            lnkPatchNotes.Size = new Size(lnkPatchNotes.PreferredWidth, Scaled(18));
+            lnkPatchNotes.Location = new Point(right - lnkPatchNotes.Width, statusY);
+
+            lnkChanges.Size = new Size(lnkChanges.PreferredWidth, Scaled(18));
+            int changesRight = lnkPatchNotes.Visible
+                ? lnkPatchNotes.Left - Scaled(10)
+                : right;
+            lnkChanges.Location = new Point(changesRight - lnkChanges.Width, statusY);
+        }
+
+        /// <summary>Note au journal le detail du plan, borne pour ne pas vider le journal.</summary>
+        private void LogPlanDetails(SyncPlan plan)
+        {
+            const int maxLines = 100;
+
+            var lines = new List<string>();
+            lines.AddRange(plan.Download
+                .OrderBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase)
+                .Select(entry => $"  download {entry.Path} ({SyncEngine.FormatSize(entry.Size)})"));
+            lines.AddRange(plan.Delete
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .Select(path => $"  remove {path}"));
+
+            foreach (string line in lines.Take(maxLines))
+            {
+                Log(line);
+            }
+
+            if (lines.Count > maxLines)
+            {
+                Log($"  ... and {lines.Count - maxLines} more (see View changes)");
+            }
         }
 
         // ------------------------------------------------------------------
@@ -1254,6 +1336,7 @@ namespace SWGLLauncher
             _patchNotesTitle = title;
 
             lnkPatchNotes.Visible = notes is not null;
+            LayoutStatusLinks();
 
             // Une fenetre deja ouverte suit le canal : notes remplacees, ou fermee s'il n'y
             // en a plus.
@@ -1312,6 +1395,18 @@ namespace SWGLLauncher
 
             _patchNotesForm = form;
             form.Show(this);
+        }
+
+        private void LnkChanges_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)
+        {
+            if (_pendingPlan is null)
+            {
+                return;
+            }
+
+            using var form = new ChangesForm(_accentColor, DpiScale);
+            form.ShowChanges(_pendingPlanTitle, _pendingPlan);
+            form.ShowDialog(this);
         }
 
         // ------------------------------------------------------------------
@@ -1510,11 +1605,8 @@ namespace SWGLLauncher
             pnlLog.Size = new Size(Scaled(320), Math.Max(Scaled(80), logBottom - logTop));
             pnlLog.Padding = new Padding(Scaled(10), Scaled(8), Scaled(4), Scaled(8));
 
-            // Lien des notes de version : a droite de la ligne d'etat, apres la version.
-            int statusY = ClientSize.Height - Scaled(BarHeight) + Scaled(StatusOffsetY);
-            lnkPatchNotes.Size = new Size(lnkPatchNotes.PreferredWidth, Scaled(18));
-            lnkPatchNotes.Location = new Point(
-                ClientSize.Width - padding - lnkPatchNotes.Width, statusY);
+            // Liens des notes de version et des changements en attente, a droite de la ligne d'etat.
+            LayoutStatusLinks();
 
             ApplyRoundedCorners(Scaled(_cornerRadius));
             Invalidate(true);
@@ -1622,11 +1714,22 @@ namespace SWGLLauncher
                 graphics, _statusText, font, statusRect, _accentColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 
-            // Le lien des notes de version prend la fin de la ligne : la version s'arrete avant.
-            int linkWidth = lnkPatchNotes.Visible ? lnkPatchNotes.Width + Scaled(10) : 0;
+            // Les liens prennent la fin de la ligne : la version s'arrete avant.
+            int linkWidth = 0;
+
+            if (lnkPatchNotes.Visible)
+            {
+                linkWidth += lnkPatchNotes.Width + Scaled(10);
+            }
+
+            if (lnkChanges.Visible)
+            {
+                linkWidth += lnkChanges.Width + Scaled(10);
+            }
 
             var detailRect = new Rectangle(
-                padding + (int)(width * 0.5f), statusRect.Y, (int)(width * 0.5f) - linkWidth, Scaled(18));
+                padding + (int)(width * 0.5f), statusRect.Y,
+                Math.Max(0, (int)(width * 0.5f) - linkWidth), Scaled(18));
 
             TextRenderer.DrawText(
                 graphics, _detailText, font, detailRect, Color.FromArgb(200, 210, 210, 215),

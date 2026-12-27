@@ -20,6 +20,9 @@ channel or on a private beta channel, then starts the game. It ships as a single
 - **Resumable downloads,** verified by checksum, written through a temporary file so an
   interrupted transfer never leaves a truncated `.pk3` behind. A transfer cut by the network
   reconnects and resumes on its own, up to three times.
+- **Pending changes preview.** When a check finds files to download or delete, *View changes*
+  next to the status opens the list of affected paths, with download sizes, before anything
+  is downloaded or removed.
 - **Patch notes**: when a channel publishes Markdown notes, a *Patch notes* link appears next
   to the version and opens them in their own window.
 - **Log panel** listing every step, download and error — opened with the `»` button, and
@@ -67,7 +70,9 @@ At the bottom left, **Options** opens upward:
 | **Check integrity** | Re-check every checksum and report what differs, without downloading. |
 
 When the channel has patch notes, a *Patch notes* link sits at the right end of the status
-line; it opens a single window, brought back to the front if clicked again.
+line; it opens a single window, brought back to the front if clicked again. When the latest
+check found files to download or delete, a *View changes* link shows the affected paths and
+the download size before **Update** is clicked.
 
 At the bottom right, **Update** brings the installation in line with the channel. **Start** launches the game. During an operation *Update* becomes
 *Cancel* and *Start* is disabled.
